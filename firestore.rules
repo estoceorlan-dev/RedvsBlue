@@ -1,0 +1,32 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function votingWindowOpen() {
+      return request.time < timestamp.date(2026, 10, 22);
+    }
+
+    function isValidVote() {
+      return request.resource.data.keys().hasOnly(['choice', 'createdAt', 'voterId']) &&
+        request.resource.data.choice in ['Red', 'Blue'] &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.voterId == request.auth.uid;
+    }
+
+    match /votes/{userId} {
+      // Anonymous voting is intentionally open for this prototype until
+      // October 22, 2026, five months from May 22, 2026.
+      allow read: if votingWindowOpen() && request.auth != null;
+      allow create: if votingWindowOpen() &&
+        request.auth != null &&
+        request.auth.uid == userId &&
+        !exists(/databases/$(database)/documents/votes/$(userId)) &&
+        isValidVote();
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
